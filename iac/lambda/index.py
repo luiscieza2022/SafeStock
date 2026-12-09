@@ -1,2 +1,365 @@
+import json
+import os
+import uuid
+import boto3
+
+from decimal import Decimal
+from datetime import datetime, timezone
+from botocore.exceptions import ClientError
+
+dynamodb = boto3.resource("dynamodb")
+table = dynamodb.Table(os.environ["INVENTORY_TABLE"])
+
+
+def response(status, data):
+    return {
+        "statusCode": status,
+        "headers": {
+            "Content-Type": "application/json"
+        },
+        "body": json.dumps(
+            data,
+            default=lambda value: str(value)
+        )
+    }
+
+
+def create_product(data):
+    required = [
+        "business_id",
+        "name",
+        "price",
+        "stock",
+        "min_stock"
+    ]
+
+    for field in required:
+        if field not in data:
+            return response(400, {
+                "error": f"Campo obligatorio: {field}"
+            })
+
+    price = Decimal(str(data["price"]))
+    stock = Decimal(str(data["stock"]))
+    min_stock = Decimal(str(data["min_stock"]))
+
+    if not all(x.is_finite() for x in
+               [price, stock, min_stock]):
+        return response(400, {
+            "error": "Valores numericos invalidos"
+        })
+
+    if price < 0 or stock < 0 or min_stock < 0:
+        return response(400, {
+            "error": "No se permiten valores negativos"
+        })
+
+    if stock != int(stock) or min_stock != int(min_stock):
+        return response(400, {
+            "error": "El stock debe ser un numero entero"
+        })
+
+    product = {
+        "business_id": data["business_id"],
+        "product_id": str(uuid.uuid4()),
+        "name": data["name"],
+        "category": data.get("category", "General"),
+        "price": price,
+        "stock": int(stock),
+        "min_stock": int(min_stock),
+        "created_at": datetime.now(
+            timezone.utc
+        ).isoformat()
+    }
+
+    table.put_item(
+        Item=product,
+        ConditionExpression=(
+            "attribute_not_exists(product_id)"
+        )
+    )
+
+    return response(201, {
+        "message": "Producto registrado correctamente",
+        "product": product
+    })
+
+
+def list_products(data):
+    business_id = data.get("business_id")
+
+    if not business_id:
+        return response(400, {
+            "error": "business_id es obligatorio"
+        })
+
+    from boto3.dynamodb.conditions import Key
+
+    params = {
+        "KeyConditionExpression":
+            Key("business_id").eq(business_id)
+    }
+
+    products = []
+
+    while True:
+        result = table.query(**params)
+        products.extend(result.get("Items", []))
+
+        if "LastEvaluatedKey" not in result:
+            break
+
+        params["ExclusiveStartKey"] = (
+            result["LastEvaluatedKey"]
+        )
+
+    return response(200, {
+        "business_id": business_id,
+        "total": len(products),
+        "products": products
+    })
+
+
+def get_product(data):
+    business_id = data.get("business_id")
+    product_id = data.get("product_id")
+
+    if not business_id or not product_id:
+        return response(400, {
+            "error": "Identificadores obligatorios"
+        })
+
+    result = table.get_item(
+        Key={
+            "business_id": business_id,
+            "product_id": product_id
+        }
+    )
+
+    product = result.get("Item")
+
+    if not product:
+        return response(404, {
+            "error": "Producto no encontrado"
+        })
+
+    return response(200, product)
+
+def product_key(data):
+    business_id = data.get("business_id")
+    product_id = data.get("product_id")
+
+    if not isinstance(business_id, str) or not business_id.strip():
+        raise ValueError("business_id obligatorio")
+
+    if not isinstance(product_id, str) or not product_id.strip():
+        raise ValueError("product_id obligatorio")
+
+    return {
+        "business_id": business_id,
+        "product_id": product_id
+    }
+
+
+def update_product(data):
+    key = product_key(data)
+    values = {}
+    names = {}
+    updates = []
+
+    allowed = ["name", "category", "price", "min_stock"]
+
+    for field in allowed:
+        if field not in data:
+            continue
+
+        value = data[field]
+
+        if field in ["price", "min_stock"]:
+            value = Decimal(str(value))
+
+            if not value.is_finite() or value < 0:
+                return response(400, {
+                    "error": "Valor numerico invalido"
+                })
+
+            if field == "min_stock" and value != int(value):
+                return response(400, {
+                    "error": "Stock minimo debe ser entero"
+                })
+        else:
+            if not isinstance(value, str) or not value.strip():
+                return response(400, {
+                    "error": "Texto invalido"
+                })
+
+        names[f"#{field}"] = field
+        values[f":{field}"] = value
+        updates.append(f"#{field} = :{field}")
+
+    if not updates:
+        return response(400, {
+            "error": "No hay campos para actualizar"
+        })
+
+    try:
+        result = table.update_item(
+            Key=key,
+            UpdateExpression="SET " + ", ".join(updates),
+            ConditionExpression="attribute_exists(product_id)",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW"
+        )
+
+        return response(200, {
+            "message": "Producto actualizado correctamente",
+            "product": result["Attributes"]
+        })
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return response(404, {
+                "error": "Producto no encontrado"
+            })
+        raise
+
+
+def delete_product(data):
+    key = product_key(data)
+
+    try:
+        table.delete_item(
+            Key=key,
+            ConditionExpression="attribute_exists(product_id)"
+        )
+
+        return response(200, {
+            "message": "Producto eliminado correctamente"
+        })
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return response(404, {
+                "error": "Producto no encontrado"
+            })
+        raise
+
+
+def stock_movement(data, movement):
+    key = product_key(data)
+    quantity = Decimal(str(data.get("quantity", 0)))
+
+    if not quantity.is_finite():
+        return response(400, {
+            "error": "Cantidad invalida"
+        })
+
+    if quantity <= 0 or quantity != int(quantity):
+        return response(400, {
+            "error": "La cantidad debe ser un entero positivo"
+        })
+
+    names = {
+        "#stock": "stock"
+    }
+
+    values = {
+        ":qty": quantity,
+        ":date": datetime.now(timezone.utc).isoformat()
+    }
+
+    condition = "attribute_exists(product_id) AND attribute_exists(#stock)"
+
+    if movement == "in":
+        expression = (
+            "SET #stock = #stock + :qty, "
+            "updated_at = :date"
+        )
+    else:
+        expression = (
+            "SET #stock = #stock - :qty, "
+            "updated_at = :date"
+        )
+
+        condition += " AND #stock >= :qty"
+
+    try:
+        result = table.update_item(
+            Key=key,
+            UpdateExpression=expression,
+            ConditionExpression=condition,
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW"
+        )
+
+        product = result["Attributes"]
+
+        low_stock = product["stock"] < product["min_stock"]
+
+        return response(200, {
+            "message": "Movimiento registrado correctamente",
+            "movement": movement,
+            "quantity": int(quantity),
+            "low_stock": low_stock,
+            "product": product
+        })
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return response(409, {
+                "error": "Producto inexistente o stock insuficiente"
+            })
+        raise
+
 def handler(event, context):
-    return {"statusCode": 200, "body": "SafeStock OK"}
+    try:
+        action = event.get("action")
+
+        if action == "create_product":
+            return create_product(event)
+
+        if action == "list_products":
+            return list_products(event)
+
+        if action == "get_product":
+            return get_product(event)
+
+        if action == "update_product":
+            return update_product(event)
+
+        if action == "delete_product":
+            return delete_product(event)
+
+        if action == "stock_in":
+            return stock_movement(event, "in")
+
+        if action == "stock_out":
+            return stock_movement(event, "out")
+
+        if action == "health" or not event:
+            return response(200, {
+                "message": "SafeStock OK"
+            })
+
+        return response(400, {
+            "error": "Accion no reconocida"
+        })
+
+    except (ValueError, TypeError, ArithmeticError):
+        return response(400, {
+            "error": "Datos de entrada invalidos"
+        })
+
+    except ClientError as error:
+        print(error)
+        return response(500, {
+            "error": "Error de acceso a DynamoDB"
+        })
+
+    except Exception as error:
+        print(error)
+        return response(500, {
+            "error": "Error interno del servidor"
+        })
