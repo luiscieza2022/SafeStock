@@ -1,0 +1,85 @@
+resource "aws_apigatewayv2_api" "safestock" {
+  name          = "safestock-api"
+  protocol_type = "HTTP"
+
+  tags = {
+    Project     = "SafeStock"
+    Environment = "Development"
+  }
+}
+
+resource "aws_apigatewayv2_integration" "lambda" {
+  api_id = aws_apigatewayv2_api.safestock.id
+
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.business_logic.invoke_arn
+  integration_method     = "POST"
+  payload_format_version = "2.0"
+  timeout_milliseconds   = 10000
+}
+
+resource "aws_apigatewayv2_authorizer" "cognito" {
+  api_id = aws_apigatewayv2_api.safestock.id
+
+  name            = "safestock-cognito-authorizer"
+  authorizer_type = "JWT"
+
+  identity_sources = [
+    "$request.header.Authorization"
+  ]
+
+  jwt_configuration {
+    audience = [
+      aws_cognito_user_pool_client.safestock.id
+    ]
+
+    issuer = "https://${aws_cognito_user_pool.safestock.endpoint}"
+  }
+}
+
+resource "aws_apigatewayv2_route" "inventory" {
+  api_id = aws_apigatewayv2_api.safestock.id
+
+  route_key = "POST /inventory"
+
+  target = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_apigatewayv2_route" "health" {
+  api_id = aws_apigatewayv2_api.safestock.id
+
+  route_key = "GET /health"
+
+  target = "integrations/${aws_apigatewayv2_integration.lambda.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_apigatewayv2_stage" "dev" {
+  api_id = aws_apigatewayv2_api.safestock.id
+
+  name        = "dev"
+  auto_deploy = true
+
+  default_route_settings {
+    throttling_burst_limit = 20
+    throttling_rate_limit  = 10
+  }
+}
+
+resource "aws_lambda_permission" "api_gateway" {
+  statement_id  = "AllowSafeStockAPIGateway"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.business_logic.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.safestock.execution_arn}/dev/*/*"
+}
+
+output "api_url" {
+  value = aws_apigatewayv2_stage.dev.invoke_url
+}

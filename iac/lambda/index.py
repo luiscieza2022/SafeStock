@@ -313,7 +313,7 @@ def stock_movement(data, movement):
             })
         raise
 
-def handler(event, context):
+def process_action(event, context):
     try:
         action = event.get("action")
 
@@ -360,6 +360,93 @@ def handler(event, context):
 
     except Exception as error:
         print(error)
+        return response(500, {
+            "error": "Error interno del servidor"
+        })
+
+def handler(event, context):
+    request_context = event.get("requestContext")
+
+    # Permitir las pruebas directas desde AWS Lambda.
+    # Estas invocaciones requieren permisos IAM.
+    if request_context is None:
+        return process_action(event, context)
+
+    try:
+        claims = (
+            request_context
+            .get("authorizer", {})
+            .get("jwt", {})
+            .get("claims", {})
+        )
+
+        if claims.get("token_use") != "id":
+            return response(403, {
+                "error": "Token de identidad requerido"
+            })
+
+        business_id = claims.get("custom:business_id")
+
+        if not business_id:
+            return response(403, {
+                "error": "Usuario sin negocio asignado"
+            })
+
+        method = (
+            request_context
+            .get("http", {})
+            .get("method", "")
+        )
+
+        route = event.get("routeKey", "")
+
+        if method == "GET" and route == "GET /health":
+            return response(200, {
+                "message": "SafeStock OK"
+            })
+
+        if method != "POST" or route != "POST /inventory":
+            return response(404, {
+                "error": "Ruta no encontrada"
+            })
+
+        raw_body = event.get("body") or "{}"
+
+        if event.get("isBase64Encoded"):
+            import base64
+            raw_body = base64.b64decode(
+                raw_body
+            ).decode("utf-8")
+
+        data = json.loads(raw_body)
+
+        if not isinstance(data, dict):
+            return response(400, {
+                "error": "Cuerpo JSON invalido"
+            })
+
+        requested_business = data.get("business_id")
+
+        if (
+            requested_business is not None
+            and requested_business != business_id
+        ):
+            return response(403, {
+                "error": "Acceso a otro negocio denegado"
+            })
+
+        data["business_id"] = business_id
+
+        return process_action(data, context)
+
+    except (ValueError, TypeError, UnicodeError):
+        return response(400, {
+            "error": "Solicitud HTTP invalida"
+        })
+
+    except Exception as error:
+        print(error)
+
         return response(500, {
             "error": "Error interno del servidor"
         })
