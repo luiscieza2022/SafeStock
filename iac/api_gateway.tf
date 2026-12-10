@@ -5,7 +5,8 @@ resource "aws_apigatewayv2_api" "safestock" {
   cors_configuration {
     allow_origins = [
       "http://localhost:8000",
-      "http://127.0.0.1:8000"
+      "http://127.0.0.1:8000",
+      "https://${aws_cloudfront_distribution.safestock.domain_name}"
     ]
 
     allow_methods = [
