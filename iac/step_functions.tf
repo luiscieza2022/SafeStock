@@ -44,6 +44,15 @@ resource "aws_iam_role_policy" "replenishment_workflow" {
             "kms:ViaService" = "dynamodb.us-east-2.amazonaws.com"
           }
         }
+      },
+      {
+        Effect = "Allow"
+
+        Action = [
+          "lambda:InvokeFunction"
+        ]
+
+        Resource = aws_lambda_function.notifications.arn
       }
     ]
   })
@@ -153,7 +162,38 @@ resource "aws_sfn_state_machine" "replenishment" {
           Next       = "OrderCreated"
         }]
 
+        ResultPath = "$.database_result"
+        Next       = "SendNotification"
+      }
+
+      SendNotification = {
+        Type     = "Task"
+        Resource = "arn:aws:states:::lambda:invoke"
+
+        Parameters = {
+          FunctionName = aws_lambda_function.notifications.arn
+
+          Payload = {
+            "business_id.$" = "$.business_id"
+            "order_id.$"    = "$.order_id"
+          }
+        }
+
+        ResultPath = "$.notification_result"
+
+        Catch = [{
+          ErrorEquals = ["States.ALL"]
+          ResultPath  = "$.notification_error"
+          Next        = "NotificationFailed"
+        }]
+
         Next = "OrderCreated"
+      }
+
+      NotificationFailed = {
+        Type  = "Fail"
+        Error = "NotificationDeliveryFailed"
+        Cause = "Order exists but notification requires review"
       }
 
       OrderCreated = {

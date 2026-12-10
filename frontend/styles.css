@@ -380,3 +380,18 @@ select:focus {
     background: #ddf5e9;
     color: #15714f;
 }
+
+.status.sending {
+    background: #e0edff;
+    color: #346ea2;
+}
+
+.status.sent {
+    background: #ddf5e9;
+    color: #15714f;
+}
+
+.status.delivery_failed {
+    background: #ffe3e3;
+    color: #b42318;
+}

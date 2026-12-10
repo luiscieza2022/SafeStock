@@ -43,9 +43,11 @@ def has_pending_order(business_id, product_id):
         "FilterExpression":
             Attr("product_id").eq(product_id)
             & Attr("status").is_in([
-                "PENDING",
-                "SENT"
-            ]),
+    "PENDING",
+    "SENDING",
+    "SENT",
+    "DELIVERY_FAILED"
+]),
 
         "ConsistentRead": True
     }

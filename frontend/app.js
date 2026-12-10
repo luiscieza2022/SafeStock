@@ -610,10 +610,18 @@ function renderReplenishments() {
                 ? "status pending"
                 : "status";
 
-        status.textContent =
-            order.status === "PENDING"
-                ? "Pendiente"
-                : order.status;
+        const statusNames = {
+    PENDING: "Pendiente",
+    SENDING: "Enviando",
+    SENT: "Enviado",
+    DELIVERY_FAILED: "Error de envío"
+};
+
+status.textContent =
+    statusNames[order.status] || order.status;
+
+status.className =
+    "status " + order.status.toLowerCase();
 
         statusCell.appendChild(status);
     });
