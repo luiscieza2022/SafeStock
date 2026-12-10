@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>SafeStock | Gestión de inventario</title>
+
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+</head>
+
+<body>
+
+    <section id="login-screen" class="login-screen">
+
+        <div class="login-card">
+
+            <div class="brand">SafeStock</div>
+
+            <h1>Bienvenido</h1>
+
+            <p>Inicia sesión para gestionar tu inventario.</p>
+
+            <form id="login-form">
+
+                <label>Correo electrónico</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="correo@ejemplo.com"
+                    autocomplete="username"
+                    required
+                >
+
+                <label>Contraseña</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    autocomplete="current-password"
+                    required
+                >
+
+                <button type="submit">
+                    Iniciar sesión
+                </button>
+
+                <p id="login-message" role="status"></p>
+
+            </form>
+
+            <small>
+                SafeStock — Sistema de inventario
+            </small>
+
+        </div>
+
+    </section>
+
+    <section id="app-screen" hidden>
+
+        <aside class="sidebar">
+
+            <div class="brand">SafeStock</div>
+
+            <p class="menu-title">MENÚ PRINCIPAL</p>
+
+            <nav>
+                <a href="#dashboard">Dashboard</a>
+                <a href="#products">Productos</a>
+                <a href="#product-form">Registrar producto</a>
+            </nav>
+
+            <div class="sidebar-footer">
+
+                <p id="business-name"></p>
+
+                <button id="logout-button">
+                    Cerrar sesión
+                </button>
+
+            </div>
+
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+                <div>
+                    <h1>Panel de inventario</h1>
+                    <p>Administra los productos de tu negocio.</p>
+                </div>
+
+                <button id="refresh-button">
+                    Actualizar
+                </button>
+            </header>
+
+            <p id="app-message" role="status"></p>
+
+            <section id="dashboard" class="stats">
+
+                <article class="stat-card">
+                    <p>Total de productos</p>
+                    <h2 id="total-products">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Unidades disponibles</p>
+                    <h2 id="total-stock">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Productos con stock bajo</p>
+                    <h2 id="low-stock" class="warning">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Valor del inventario</p>
+                    <h2 id="inventory-value">S/ 0.00</h2>
+                </article>
+
+            </section>
+
+            <section class="panel">
+
+                <h2 id="form-title">Registrar producto</h2>
+
+                <form id="product-form" class="product-form">
+
+                    <input type="hidden" id="edit-id">
+
+                    <div>
+                        <label>Nombre</label>
+                        <input id="name" required>
+                    </div>
+
+                    <div>
+                        <label>Categoría</label>
+                        <input id="category" required>
+                    </div>
+
+                    <div>
+                        <label>Precio (S/)</label>
+                        <input id="price" type="number"
+                               min="0" step="0.01" required>
+                    </div>
+
+                    <div>
+                        <label>Stock inicial</label>
+                        <input id="stock" type="number"
+                               min="0" step="1" required>
+                    </div>
+
+                    <div>
+                        <label>Stock mínimo</label>
+                        <input id="min-stock" type="number"
+                               min="0" step="1" required>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit">
+                            Guardar producto
+                        </button>
+
+                        <button type="button"
+                                id="cancel-edit"
+                                class="secondary">
+                            Cancelar
+                        </button>
+                    </div>
+
+                </form>
+
+            </section>
+
+            <section class="panel" id="products">
+
+                <div class="table-header">
+
+                    <h2>Productos registrados</h2>
+
+                    <input
+                        id="search"
+                        placeholder="Buscar producto..."
+                    >
+
+                </div>
+
+                <div class="table-wrapper">
+
+                    <table>
+
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>Precio</th>
+                                <th>Stock</th>
+                                <th>Mínimo</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="product-table"></tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+        </main>
+
+    </section>
+
+</body>
+</html>

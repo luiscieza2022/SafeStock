@@ -2,6 +2,26 @@ resource "aws_apigatewayv2_api" "safestock" {
   name          = "safestock-api"
   protocol_type = "HTTP"
 
+  cors_configuration {
+    allow_origins = [
+      "http://localhost:8000",
+      "http://127.0.0.1:8000"
+    ]
+
+    allow_methods = [
+      "GET",
+      "POST",
+      "OPTIONS"
+    ]
+
+    allow_headers = [
+      "authorization",
+      "content-type"
+    ]
+
+    max_age = 3600
+  }
+
   tags = {
     Project     = "SafeStock"
     Environment = "Development"
