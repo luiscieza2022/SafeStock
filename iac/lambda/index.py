@@ -10,6 +10,13 @@ from botocore.exceptions import ClientError
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ["INVENTORY_TABLE"])
 
+suppliers_table = dynamodb.Table(
+    os.environ["SUPPLIERS_TABLE"]
+)
+
+replenishment_table = dynamodb.Table(
+    os.environ["REPLENISHMENT_TABLE"]
+)
 
 def response(status, data):
     return {
@@ -313,9 +320,248 @@ def stock_movement(data, movement):
             })
         raise
 
+def query_business(target_table, business_id):
+    from boto3.dynamodb.conditions import Key
+
+    if not isinstance(business_id, str) or not business_id:
+        raise ValueError("Negocio obligatorio")
+
+    params = {
+        "KeyConditionExpression":
+            Key("business_id").eq(business_id)
+    }
+
+    items = []
+
+    while True:
+        result = target_table.query(**params)
+
+        items.extend(result.get("Items", []))
+
+        if "LastEvaluatedKey" not in result:
+            break
+
+        params["ExclusiveStartKey"] = (
+            result["LastEvaluatedKey"]
+        )
+
+    return items
+
+
+def create_supplier(data):
+    for field in ["business_id", "name", "email"]:
+        value = data.get(field)
+
+        if not isinstance(value, str) or not value.strip():
+            return response(400, {
+                "error": f"Campo obligatorio: {field}"
+            })
+
+    email = data["email"].strip()
+
+    if "@" not in email or len(email) > 254:
+        return response(400, {
+            "error": "Correo electronico invalido"
+        })
+
+    supplier = {
+        "business_id": data["business_id"],
+        "supplier_id": str(uuid.uuid4()),
+        "name": data["name"].strip(),
+        "email": email,
+        "phone": str(data.get("phone", "")),
+        "address": str(data.get("address", "")),
+        "created_at": datetime.now(
+            timezone.utc
+        ).isoformat()
+    }
+
+    suppliers_table.put_item(
+        Item=supplier,
+        ConditionExpression=(
+            "attribute_not_exists(supplier_id)"
+        )
+    )
+
+    return response(201, {
+        "message": "Proveedor registrado correctamente",
+        "supplier": supplier
+    })
+
+
+def list_suppliers(data):
+    suppliers = query_business(
+        suppliers_table,
+        data.get("business_id")
+    )
+
+    return response(200, {
+        "total": len(suppliers),
+        "suppliers": suppliers
+    })
+
+
+def update_supplier(data):
+    business_id = data.get("business_id")
+    supplier_id = data.get("supplier_id")
+
+    if not business_id or not supplier_id:
+        return response(400, {
+            "error": "Identificadores obligatorios"
+        })
+
+    names = {}
+    values = {}
+    updates = []
+
+    for field in ["name", "email", "phone", "address"]:
+        if field not in data:
+            continue
+
+        value = data[field]
+
+        if not isinstance(value, str):
+            return response(400, {
+                "error": "Valor invalido"
+            })
+
+        value = value.strip()
+
+        if field == "name" and not value:
+            return response(400, {
+                "error": "Nombre obligatorio"
+            })
+
+        if field == "email" and (
+            "@" not in value or len(value) > 254
+        ):
+            return response(400, {
+                "error": "Correo invalido"
+            })
+
+        names[f"#{field}"] = field
+        values[f":{field}"] = value
+        updates.append(f"#{field} = :{field}")
+
+    if not updates:
+        return response(400, {
+            "error": "No hay campos para modificar"
+        })
+
+    try:
+        result = suppliers_table.update_item(
+            Key={
+                "business_id": business_id,
+                "supplier_id": supplier_id
+            },
+            UpdateExpression="SET " + ", ".join(updates),
+            ConditionExpression="attribute_exists(supplier_id)",
+            ExpressionAttributeNames=names,
+            ExpressionAttributeValues=values,
+            ReturnValues="ALL_NEW"
+        )
+
+        return response(200, {
+            "message": "Proveedor actualizado",
+            "supplier": result["Attributes"]
+        })
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == (
+            "ConditionalCheckFailedException"
+        ):
+            return response(404, {
+                "error": "Proveedor no encontrado"
+            })
+
+        raise
+
+
+def assign_supplier(data):
+    key = product_key(data)
+
+    supplier_id = data.get("supplier_id")
+
+    if not supplier_id:
+        return response(400, {
+            "error": "supplier_id obligatorio"
+        })
+
+    supplier = suppliers_table.get_item(
+        Key={
+            "business_id": key["business_id"],
+            "supplier_id": supplier_id
+        },
+        ConsistentRead=True
+    ).get("Item")
+
+    if not supplier:
+        return response(404, {
+            "error": "Proveedor no encontrado en este negocio"
+        })
+
+    try:
+        result = table.update_item(
+            Key=key,
+            UpdateExpression="SET supplier_id = :supplier",
+            ExpressionAttributeValues={
+                ":supplier": supplier_id
+            },
+            ConditionExpression="attribute_exists(product_id)",
+            ReturnValues="ALL_NEW"
+        )
+
+        return response(200, {
+            "message": "Proveedor asignado correctamente",
+            "product": result["Attributes"]
+        })
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == (
+            "ConditionalCheckFailedException"
+        ):
+            return response(404, {
+                "error": "Producto no encontrado"
+            })
+
+        raise
+
+
+def list_replenishments(data):
+    orders = query_business(
+        replenishment_table,
+        data.get("business_id")
+    )
+
+    orders.sort(
+        key=lambda order: order.get("created_at", ""),
+        reverse=True
+    )
+
+    return response(200, {
+        "total": len(orders),
+        "orders": orders
+    })
+
+
 def process_action(event, context):
     try:
         action = event.get("action")
+
+        if action == "create_supplier":
+            return create_supplier(event)
+
+        if action == "list_suppliers":
+            return list_suppliers(event)
+
+        if action == "update_supplier":
+            return update_supplier(event)
+
+        if action == "assign_supplier":
+            return assign_supplier(event)
+
+        if action == "list_replenishments":
+            return list_replenishments(event)
 
         if action == "create_product":
             return create_product(event)

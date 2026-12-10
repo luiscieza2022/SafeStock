@@ -346,3 +346,37 @@ th {
         padding: 14px;
     }
 }
+
+select {
+    width: 100%;
+    padding: 11px;
+    border: 1px solid #d5dde5;
+    border-radius: 7px;
+    background: white;
+    color: var(--text);
+    font: inherit;
+}
+
+select:focus {
+    outline: 2px solid #a1d9c4;
+}
+
+#suppliers,
+#replenishments {
+    scroll-margin-top: 20px;
+}
+
+#replenishments .stats {
+    grid-template-columns: repeat(2, 1fr);
+    margin-top: 20px;
+}
+
+.status.pending {
+    background: #fff0d4;
+    color: #9d620c;
+}
+
+.status.sent {
+    background: #ddf5e9;
+    color: #15714f;
+}

@@ -110,6 +110,8 @@ async function loadProducts() {
 
     updateDashboard();
     renderProducts();
+    renderAssignments();
+    renderReplenishments();
 }
 
 function updateDashboard() {
@@ -341,6 +343,17 @@ async function deleteProduct(product) {
 function logout() {
     token = null;
     products = [];
+    suppliers = [];
+    replenishments = [];
+
+    $("supplier-table").replaceChildren();
+    $("orders-table").replaceChildren();
+    
+    $("pending-orders").textContent = "0";
+    $("requested-units").textContent = "0";
+
+    resetSupplierForm();
+    renderAssignments();
 
     $("app-screen").hidden = true;
     $("login-screen").hidden = false;
@@ -379,7 +392,7 @@ $("login-form").addEventListener("submit", async event => {
 
             $("password").value = "";
 
-            await loadProducts();
+            await loadModules();
 
             $("login-screen").hidden = true;
             $("app-screen").hidden = false;
@@ -431,7 +444,7 @@ $("product-form").addEventListener("submit", async event => {
 });
 
 $("refresh-button").addEventListener("click", () =>
-    runOperation(loadProducts)
+    runOperation(loadModules)
 );
 
 $("logout-button").addEventListener("click", () => {
@@ -441,3 +454,241 @@ $("logout-button").addEventListener("click", () => {
 $("cancel-edit").addEventListener("click", resetForm);
 
 $("search").addEventListener("input", renderProducts);
+
+let suppliers = [];
+let replenishments = [];
+
+async function loadSuppliers() {
+    const data = await apiRequest("list_suppliers");
+
+    suppliers = data.suppliers || [];
+
+    renderSuppliers();
+    renderAssignments();
+}
+
+function renderSuppliers() {
+    const tbody = $("supplier-table");
+
+    tbody.replaceChildren();
+
+    if (suppliers.length === 0) {
+        const row = tbody.insertRow();
+        cell(row, "No hay proveedores registrados").colSpan = 5;
+        return;
+    }
+
+    suppliers.forEach(supplier => {
+        const row = tbody.insertRow();
+
+        cell(row, supplier.name);
+        cell(row, supplier.email);
+        cell(row, supplier.phone);
+        cell(row, supplier.address);
+
+        const actions = cell(row, "");
+
+        actionButton(
+            actions,
+            "Editar",
+            "edit",
+            () => editSupplier(supplier)
+        );
+    });
+}
+
+function editSupplier(supplier) {
+    $("supplier-edit-id").value = supplier.supplier_id;
+    $("supplier-name").value = supplier.name;
+    $("supplier-email").value = supplier.email;
+    $("supplier-phone").value = supplier.phone || "";
+    $("supplier-address").value = supplier.address || "";
+
+    $("supplier-form").scrollIntoView({
+        behavior: "smooth"
+    });
+}
+
+function resetSupplierForm() {
+    $("supplier-form").reset();
+    $("supplier-edit-id").value = "";
+}
+
+function renderAssignments() {
+    const productSelect = $("assign-product");
+    const supplierSelect = $("assign-supplier");
+
+    productSelect.replaceChildren(
+        new Option("Seleccionar producto", "")
+    );
+
+    supplierSelect.replaceChildren(
+        new Option("Seleccionar proveedor", "")
+    );
+
+    products.forEach(product => {
+        productSelect.add(
+            new Option(product.name, product.product_id)
+        );
+    });
+
+    suppliers.forEach(supplier => {
+        supplierSelect.add(
+            new Option(supplier.name, supplier.supplier_id)
+        );
+    });
+}
+
+async function loadReplenishments() {
+    const data = await apiRequest("list_replenishments");
+
+    replenishments = data.orders || [];
+
+    renderReplenishments();
+}
+
+function renderReplenishments() {
+    const tbody = $("orders-table");
+
+    tbody.replaceChildren();
+
+    const pending = replenishments.filter(
+        order => order.status === "PENDING"
+    );
+
+    $("pending-orders").textContent = pending.length;
+
+    $("requested-units").textContent =
+        pending.reduce(
+            (total, order) =>
+                total + Number(order.requested_quantity),
+            0
+        );
+
+    if (replenishments.length === 0) {
+        const row = tbody.insertRow();
+        cell(row, "No hay órdenes de reposición").colSpan = 7;
+        return;
+    }
+
+    replenishments.forEach(order => {
+        const row = tbody.insertRow();
+
+        const product = products.find(
+            item => item.product_id === order.product_id
+        );
+
+        const supplier = product && suppliers.find(
+            item => item.supplier_id === product.supplier_id
+        );
+
+        cell(row, order.product_name);
+
+        cell(
+            row,
+            supplier ? supplier.name : "Sin proveedor"
+        );
+
+        cell(row, order.current_stock);
+        cell(row, order.min_stock);
+        cell(row, order.requested_quantity);
+
+        const date = new Date(order.created_at);
+
+        cell(
+            row,
+            Number.isNaN(date.getTime())
+                ? order.created_at
+                : date.toLocaleString("es-PE")
+        );
+
+        const statusCell = cell(row, "");
+        const status = document.createElement("span");
+
+        status.className =
+            order.status === "PENDING"
+                ? "status pending"
+                : "status";
+
+        status.textContent =
+            order.status === "PENDING"
+                ? "Pendiente"
+                : order.status;
+
+        statusCell.appendChild(status);
+    });
+}
+
+async function loadModules() {
+    await loadProducts();
+    await loadSuppliers();
+    await loadReplenishments();
+}
+
+$("supplier-form").addEventListener(
+    "submit",
+    async event => {
+        event.preventDefault();
+
+        const supplierId = $("supplier-edit-id").value;
+
+        const data = {
+            name: $("supplier-name").value.trim(),
+            email: $("supplier-email").value.trim(),
+            phone: $("supplier-phone").value.trim(),
+            address: $("supplier-address").value.trim()
+        };
+
+        await runOperation(async () => {
+            if (supplierId) {
+                await apiRequest("update_supplier", {
+                    ...data,
+                    supplier_id: supplierId
+                });
+            } else {
+                await apiRequest("create_supplier", data);
+            }
+
+            resetSupplierForm();
+
+            await loadSuppliers();
+            renderReplenishments();
+
+            message(
+                "app-message",
+                "Proveedor guardado correctamente."
+            );
+        });
+    }
+);
+
+$("cancel-supplier-edit").addEventListener(
+    "click",
+    resetSupplierForm
+);
+
+$("assign-supplier-form").addEventListener(
+    "submit",
+    async event => {
+        event.preventDefault();
+
+        await runOperation(async () => {
+            await apiRequest("assign_supplier", {
+                product_id: $("assign-product").value,
+                supplier_id: $("assign-supplier").value
+            });
+
+            await loadModules();
+
+            message(
+                "app-message",
+                "Proveedor asignado correctamente."
+            );
+        });
+    }
+);
+
+$("refresh-orders").addEventListener(
+    "click",
+    () => runOperation(loadModules)
+);

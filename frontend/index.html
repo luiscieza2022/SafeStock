@@ -72,6 +72,8 @@
                 <a href="#dashboard">Dashboard</a>
                 <a href="#products">Productos</a>
                 <a href="#product-form">Registrar producto</a>
+                <a href="#suppliers">Proveedores</a>
+                <a href="#replenishments">Reposiciones</a>
             </nav>
 
             <div class="sidebar-footer">
@@ -213,6 +215,138 @@
                 </div>
 
             </section>
+
+            <section class="panel" id="suppliers">
+
+    <h2>Gestión de proveedores</h2>
+
+    <form id="supplier-form" class="product-form">
+
+        <input type="hidden" id="supplier-edit-id">
+
+        <div>
+            <label>Nombre del proveedor</label>
+            <input id="supplier-name" required>
+        </div>
+
+        <div>
+            <label>Correo electrónico</label>
+            <input id="supplier-email" type="email" required>
+        </div>
+
+        <div>
+            <label>Teléfono</label>
+            <input id="supplier-phone" type="tel">
+        </div>
+
+        <div>
+            <label>Dirección</label>
+            <input id="supplier-address">
+        </div>
+
+        <div class="form-actions">
+            <button type="submit">
+                Guardar proveedor
+            </button>
+
+            <button type="button"
+                    id="cancel-supplier-edit"
+                    class="secondary">
+                Cancelar
+            </button>
+        </div>
+
+    </form>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Proveedor</th>
+                    <th>Correo</th>
+                    <th>Teléfono</th>
+                    <th>Dirección</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="supplier-table"></tbody>
+        </table>
+    </div>
+
+</section>
+
+<section class="panel">
+
+    <h2>Asignar proveedor a producto</h2>
+
+    <form id="assign-supplier-form" class="product-form">
+
+        <div>
+            <label>Producto</label>
+            <select id="assign-product" required></select>
+        </div>
+
+        <div>
+            <label>Proveedor</label>
+            <select id="assign-supplier" required></select>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit">
+                Asignar proveedor
+            </button>
+        </div>
+
+    </form>
+
+</section>
+
+<section class="panel" id="replenishments">
+
+    <div class="table-header">
+        <h2>Órdenes de reposición</h2>
+        <button id="refresh-orders">
+            Actualizar órdenes
+        </button>
+    </div>
+
+    <div class="stats">
+
+        <article class="stat-card">
+            <p>Órdenes pendientes</p>
+            <h2 id="pending-orders">0</h2>
+        </article>
+
+        <article class="stat-card">
+            <p>Unidades solicitadas pendientes</p>
+            <h2 id="requested-units">0</h2>
+        </article>
+
+    </div>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Proveedor actual</th>
+                    <th>Stock al generar</th>
+                    <th>Mínimo</th>
+                    <th>Cantidad solicitada</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+
+            <tbody id="orders-table"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
 
         </main>
 

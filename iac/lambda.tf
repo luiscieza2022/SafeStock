@@ -43,7 +43,9 @@ resource "aws_lambda_function" "business_logic" {
 
   environment {
     variables = {
-      INVENTORY_TABLE = aws_dynamodb_table.inventory.name
+      INVENTORY_TABLE     = aws_dynamodb_table.inventory.name
+      SUPPLIERS_TABLE     = aws_dynamodb_table.suppliers.name
+      REPLENISHMENT_TABLE = aws_dynamodb_table.replenishment.name
     }
   }
 
