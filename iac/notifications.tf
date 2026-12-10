@@ -69,7 +69,8 @@ resource "aws_iam_role_policy" "notifications" {
         Effect = "Allow"
 
         Action = [
-          "ses:SendEmail"
+          "ses:SendEmail",
+          "ses:SendRawEmail"
         ]
 
         Resource = aws_ses_email_identity.safestock.arn

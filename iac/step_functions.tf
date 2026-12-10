@@ -53,7 +53,37 @@ resource "aws_iam_role_policy" "replenishment_workflow" {
         ]
 
         Resource = aws_lambda_function.notifications.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.dlq.arn
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["sns:Publish"]
+        Resource = aws_sns_topic.alerts.arn
+      },
+      {
+        Effect = "Allow"
+
+        Action = [
+          "kms:Decrypt",
+          "kms:GenerateDataKey*"
+        ]
+
+        Resource = aws_kms_key.main.arn
+
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = [
+              "sqs.us-east-2.amazonaws.com",
+              "sns.us-east-2.amazonaws.com"
+            ]
+          }
+        }
       }
+
     ]
   })
 }
@@ -184,10 +214,61 @@ resource "aws_sfn_state_machine" "replenishment" {
         Catch = [{
           ErrorEquals = ["States.ALL"]
           ResultPath  = "$.notification_error"
-          Next        = "NotificationFailed"
+          Next        = "QueueFailedNotification"
         }]
 
         Next = "OrderCreated"
+      }
+
+      QueueFailedNotification = {
+        Type     = "Task"
+        Resource = "arn:aws:states:::sqs:sendMessage"
+
+        Parameters = {
+          QueueUrl = aws_sqs_queue.dlq.url
+
+          MessageBody = {
+            event_type      = "NOTIFICATION_FAILED"
+            "business_id.$" = "$.business_id"
+            "order_id.$"    = "$.order_id"
+            "product_id.$"  = "$.product_id"
+          }
+        }
+
+        ResultPath = "$.queue_result"
+
+        Retry = [{
+          ErrorEquals     = ["States.TaskFailed"]
+          IntervalSeconds = 2
+          MaxAttempts     = 2
+          BackoffRate     = 2
+        }]
+
+        Next = "PublishAdminAlert"
+      }
+
+      PublishAdminAlert = {
+        Type     = "Task"
+        Resource = "arn:aws:states:::sns:publish"
+
+        Parameters = {
+          TopicArn = aws_sns_topic.alerts.arn
+
+          Subject = "SafeStock - Error de notificacion"
+
+          "Message.$" = "States.Format('No se pudo enviar la orden {} del negocio {}. Revisar DynamoDB, CloudWatch y SQS.', $.order_id, $.business_id)"
+        }
+
+        ResultPath = "$.alert_result"
+
+        Retry = [{
+          ErrorEquals     = ["States.TaskFailed"]
+          IntervalSeconds = 2
+          MaxAttempts     = 2
+          BackoffRate     = 2
+        }]
+
+        Next = "NotificationFailed"
       }
 
       NotificationFailed = {
