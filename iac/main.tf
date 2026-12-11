@@ -25,3 +25,8 @@ provider "aws" {
 }
 
 data "aws_caller_identity" "current" {}
+
+provider "aws" {
+  alias  = "virginia"
+  region = "us-east-1"
+}

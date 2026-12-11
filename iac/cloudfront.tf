@@ -20,6 +20,8 @@ resource "aws_cloudfront_distribution" "safestock" {
     origin_access_control_id = aws_cloudfront_origin_access_control.safestock.id
   }
 
+  web_acl_id = aws_wafv2_web_acl.safestock.arn
+
   default_cache_behavior {
     target_origin_id = "SafeStockS3Origin"
 

@@ -20,6 +20,10 @@ resource "aws_dynamodb_table" "suppliers" {
     kms_key_arn = aws_kms_key.main.arn
   }
 
+  point_in_time_recovery {
+    enabled = true
+  }
+
   tags = {
     Project     = "SafeStock"
     Environment = "Development"
