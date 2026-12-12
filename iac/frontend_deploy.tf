@@ -19,7 +19,13 @@ resource "aws_s3_object" "frontend" {
   )
 
   content_type           = each.value
-  server_side_encryption = "AES256"
+  server_side_encryption = "aws:kms"
+  kms_key_id             = aws_kms_key.main.arn
 
   cache_control = "no-cache"
+
+  depends_on = [
+    aws_s3_bucket_server_side_encryption_configuration.web,
+    aws_s3_bucket_policy.web_cloudfront
+  ]
 }

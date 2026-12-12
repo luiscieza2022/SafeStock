@@ -117,6 +117,12 @@ resource "aws_lambda_function" "stock_processor" {
   memory_size                    = 128
   reserved_concurrent_executions = -1
 
+  kms_key_arn = aws_kms_key.main.arn
+
+  tracing_config {
+    mode = "Active"
+  }
+
   environment {
     variables = {
       STATE_MACHINE_ARN   = aws_sfn_state_machine.replenishment.arn
@@ -128,7 +134,8 @@ resource "aws_lambda_function" "stock_processor" {
 
   depends_on = [
     aws_iam_role_policy.stock_processor,
-    aws_iam_role_policy_attachment.stock_processor_logs
+    aws_iam_role_policy_attachment.stock_processor_logs,
+    aws_iam_role_policy_attachment.stock_processor_xray
   ]
 }
 
@@ -155,5 +162,6 @@ resource "aws_lambda_event_source_mapping" "inventory_stream" {
 
 resource "aws_cloudwatch_log_group" "stock_processor" {
   name              = "/aws/lambda/${aws_lambda_function.stock_processor.function_name}"
-  retention_in_days = 7
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.main.arn
 }

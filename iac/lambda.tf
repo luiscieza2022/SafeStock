@@ -41,6 +41,8 @@ resource "aws_lambda_function" "business_logic" {
 
   reserved_concurrent_executions = -1
 
+  kms_key_arn = aws_kms_key.main.arn
+
   environment {
     variables = {
       INVENTORY_TABLE     = aws_dynamodb_table.inventory.name

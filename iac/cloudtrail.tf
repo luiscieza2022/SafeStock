@@ -60,13 +60,18 @@ resource "aws_cloudtrail" "safestock" {
   enable_logging                = true
   enable_log_file_validation    = true
 
+  kms_key_id                 = aws_kms_key.main.arn
+  cloud_watch_logs_group_arn = "${aws_cloudwatch_log_group.cloudtrail.arn}:*"
+  cloud_watch_logs_role_arn  = aws_iam_role.cloudtrail_logs.arn
+
   event_selector {
     read_write_type           = "All"
     include_management_events = true
   }
 
   depends_on = [
-    aws_s3_bucket_policy.cloudtrail_audit
+    aws_s3_bucket_policy.cloudtrail_audit,
+    aws_iam_role_policy.cloudtrail_logs
   ]
 
   tags = {

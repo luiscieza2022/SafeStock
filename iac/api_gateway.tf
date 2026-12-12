@@ -1,3 +1,9 @@
+resource "aws_cloudwatch_log_group" "api_gateway" {
+  name              = "/aws/apigateway/safestock-api"
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.main.arn
+}
+
 resource "aws_apigatewayv2_api" "safestock" {
   name          = "safestock-api"
   protocol_type = "HTTP"
@@ -89,6 +95,23 @@ resource "aws_apigatewayv2_stage" "dev" {
   default_route_settings {
     throttling_burst_limit = 20
     throttling_rate_limit  = 10
+  }
+
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_gateway.arn
+
+    format = jsonencode({
+      requestId        = "$context.requestId"
+      ip               = "$context.identity.sourceIp"
+      requestTime      = "$context.requestTime"
+      httpMethod       = "$context.httpMethod"
+      routeKey         = "$context.routeKey"
+      status           = "$context.status"
+      protocol         = "$context.protocol"
+      responseLength   = "$context.responseLength"
+      responseLatency  = "$context.responseLatency"
+      integrationError = "$context.integrationErrorMessage"
+    })
   }
 }
 

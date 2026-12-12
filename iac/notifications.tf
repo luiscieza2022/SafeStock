@@ -105,6 +105,12 @@ resource "aws_lambda_function" "notifications" {
   memory_size                    = 128
   reserved_concurrent_executions = -1
 
+  kms_key_arn = aws_kms_key.main.arn
+
+  tracing_config {
+    mode = "Active"
+  }
+
   environment {
     variables = {
       SENDER_EMAIL        = var.notification_email
@@ -114,11 +120,13 @@ resource "aws_lambda_function" "notifications" {
 
   depends_on = [
     aws_iam_role_policy.notifications,
-    aws_iam_role_policy_attachment.notifications_logs
+    aws_iam_role_policy_attachment.notifications_logs,
+    aws_iam_role_policy_attachment.notifications_xray
   ]
 }
 
 resource "aws_cloudwatch_log_group" "notifications" {
   name              = "/aws/lambda/${aws_lambda_function.notifications.function_name}"
-  retention_in_days = 7
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.main.arn
 }

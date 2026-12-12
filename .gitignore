@@ -2,7 +2,38 @@
 .terraform/
 *.tfstate
 *.tfstate.*
-iac/lambda/*.zip
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
+crash.*.log
 
-# Reportes locales de Checkov
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Lambda packages
+iac/*.zip
+iac/lambda/*.zip
+iac/stock_processor/*.zip
+iac/notifications/*.zip
+
+# Credentials and environment
+.env
+.env.*
+*.pem
+*.key
+
+# Checkov
 iac/results.xml/
+checkov-report.txt
+checkov-report.json
+
+# Local evidence
+Evidencias_Safestock/
+
+# Temporary files
+*.tmp
+*.bak

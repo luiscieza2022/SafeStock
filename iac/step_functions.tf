@@ -93,6 +93,16 @@ resource "aws_sfn_state_machine" "replenishment" {
   role_arn = aws_iam_role.replenishment_workflow.arn
   type     = "STANDARD"
 
+  logging_configuration {
+    log_destination        = "${aws_cloudwatch_log_group.replenishment_workflow.arn}:*"
+    include_execution_data = false
+    level                  = "ALL"
+  }
+
+  tracing_configuration {
+    enabled = true
+  }
+
   definition = jsonencode({
     Comment = "SafeStock automatic replenishment"
 
@@ -288,7 +298,9 @@ resource "aws_sfn_state_machine" "replenishment" {
   })
 
   depends_on = [
-    aws_iam_role_policy.replenishment_workflow
+    aws_iam_role_policy.replenishment_workflow,
+    aws_iam_role_policy.workflow_logging,
+    aws_iam_role_policy_attachment.workflow_xray
   ]
 }
 
