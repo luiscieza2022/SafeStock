@@ -49,13 +49,13 @@ async function login(email, password) {
 
     if (!result.ok) {
         throw new Error(
-            data.message || "No se pudo iniciar sesión"
+            data.message || "No se pudo iniciar sesiÃ³n"
         );
     }
 
     if (!data.AuthenticationResult?.IdToken) {
         throw new Error(
-            "El usuario requiere completar otro paso de autenticación"
+            "El usuario requiere completar otro paso de autenticaciÃ³n"
         );
     }
 
@@ -64,7 +64,7 @@ async function login(email, password) {
 
 async function apiRequest(action, data = {}) {
     if (!token) {
-        throw new Error("Debes iniciar sesión");
+        throw new Error("Debes iniciar sesiÃ³n");
     }
 
     const result = await fetch(
@@ -86,7 +86,7 @@ async function apiRequest(action, data = {}) {
 
     if (result.status === 401) {
         logout();
-        throw new Error("La sesión ha expirado");
+        throw new Error("La sesiÃ³n ha expirado");
     }
 
     if (!result.ok) {
@@ -112,6 +112,7 @@ async function loadProducts() {
     renderProducts();
     renderAssignments();
     renderReplenishments();
+    renderSaleProducts();
 }
 
 function updateDashboard() {
@@ -313,14 +314,14 @@ async function movement(productId, action) {
         message(
             "app-message",
             result.low_stock
-                ? "Movimiento registrado. Atención: stock bajo."
+                ? "Movimiento registrado. AtenciÃ³n: stock bajo."
                 : "Movimiento registrado correctamente."
         );
     });
 }
 
 async function deleteProduct(product) {
-    if (!confirm(`¿Eliminar ${product.name}?`)) {
+    if (!confirm(`Â¿Eliminar ${product.name}?`)) {
         return;
     }
 
@@ -343,6 +344,13 @@ async function deleteProduct(product) {
 function logout() {
     token = null;
     products = [];
+    clearCart();
+
+salesHistory = [];
+
+$("sales-history").replaceChildren();
+
+renderSaleProducts();
     suppliers = [];
     replenishments = [];
 
@@ -381,7 +389,7 @@ $("login-form").addEventListener("submit", async event => {
 
     button.disabled = true;
 
-    message("login-message", "Iniciando sesión...");
+    message("login-message", "Iniciando sesiÃ³n...");
 
     await runOperation(async () => {
         try {
@@ -567,7 +575,7 @@ function renderReplenishments() {
 
     if (replenishments.length === 0) {
         const row = tbody.insertRow();
-        cell(row, "No hay órdenes de reposición").colSpan = 7;
+        cell(row, "No hay Ã³rdenes de reposiciÃ³n").colSpan = 7;
         return;
     }
 
@@ -614,7 +622,7 @@ function renderReplenishments() {
     PENDING: "Pendiente",
     SENDING: "Enviando",
     SENT: "Enviado",
-    DELIVERY_FAILED: "Error de envío"
+    DELIVERY_FAILED: "Error de envÃ­o"
 };
 
 status.textContent =
@@ -631,6 +639,7 @@ async function loadModules() {
     await loadProducts();
     await loadSuppliers();
     await loadReplenishments();
+    renderSaleProducts();
 }
 
 $("supplier-form").addEventListener(
@@ -700,3 +709,245 @@ $("refresh-orders").addEventListener(
     "click",
     () => runOperation(loadModules)
 );
+
+let saleCart = [];
+let currentSaleId = null;
+let saleAttempted = false;
+let salesHistory = [];
+
+function renderSaleProducts() {
+
+    const select = $("sale-product");
+
+    select.replaceChildren(
+        new Option("Seleccionar producto", "")
+    );
+
+    products.forEach(product => {
+
+        select.add(
+            new Option(
+                `${product.name} (${product.stock} disponibles)`,
+                product.product_id
+            )
+        );
+
+    });
+}
+
+function renderCart() {
+
+    const tbody = $("sale-cart");
+
+    tbody.replaceChildren();
+
+    let total = 0;
+
+    saleCart.forEach(item => {
+
+        const row = tbody.insertRow();
+
+        const subtotal =
+            item.price * item.quantity;
+
+        total += subtotal;
+
+        cell(row, item.name);
+        cell(row, item.quantity);
+        cell(row, money(item.price));
+        cell(row, money(subtotal));
+
+        const actions = cell(row, "");
+
+        actionButton(
+            actions,
+            "Quitar",
+            "delete",
+            () => {
+                if (saleAttempted) return;
+
+                saleCart = saleCart.filter(
+                    p => p.product_id !== item.product_id
+                );
+
+                currentSaleId = null;
+
+                renderCart();
+            }
+        );
+    });
+
+    $("sale-total").textContent =
+        "Total: " + money(total);
+
+    $("add-sale-item").disabled = saleAttempted;
+    $("clear-sale").disabled = saleAttempted;
+}
+
+function clearCart() {
+
+    saleCart = [];
+    currentSaleId = null;
+    saleAttempted = false;
+
+    renderCart();
+}
+
+async function loadSales() {
+
+    const data = await apiRequest("list_sales");
+
+    salesHistory = data.sales || [];
+
+    const tbody = $("sales-history");
+
+    tbody.replaceChildren();
+
+    salesHistory.forEach(sale => {
+
+        const row = tbody.insertRow();
+
+        cell(row, sale.sale_id.slice(0, 12));
+
+        cell(
+            row,
+            sale.items.map(
+                item =>
+                    `${item.name} x${item.quantity}`
+            ).join(", ")
+        );
+
+        cell(row, money(sale.total));
+
+        cell(
+            row,
+            new Date(
+                sale.created_at
+            ).toLocaleString("es-PE")
+        );
+    });
+}
+
+$("add-sale-item").addEventListener("click", () => {
+
+    if (busy || saleAttempted) return;
+
+    const id = $("sale-product").value;
+
+    const quantity = Number(
+        $("sale-quantity").value
+    );
+
+    const product = products.find(
+        item => item.product_id === id
+    );
+
+    if (
+        !product ||
+        !Number.isSafeInteger(quantity) ||
+        quantity <= 0
+    ) {
+        message(
+            "app-message",
+            "Producto o cantidad invÃ¡lidos.",
+            true
+        );
+
+        return;
+    }
+
+    const existing = saleCart.find(
+        item => item.product_id === id
+    );
+
+    const combined =
+        (existing?.quantity || 0) + quantity;
+
+    if (combined > Number(product.stock)) {
+
+        message(
+            "app-message",
+            "Stock insuficiente.",
+            true
+        );
+
+        return;
+    }
+
+    if (existing) {
+
+        existing.quantity = combined;
+
+    } else {
+
+        saleCart.push({
+            product_id: id,
+            name: product.name,
+            quantity,
+            price: Number(product.price)
+        });
+    }
+
+    currentSaleId = null;
+
+    renderCart();
+});
+
+$("clear-sale").addEventListener("click", () => {
+
+    if (!busy && !saleAttempted) {
+        clearCart();
+    }
+});
+
+$("confirm-sale").addEventListener("click", async () => {
+
+    if (busy || saleCart.length === 0) return;
+
+    if (!currentSaleId) {
+        currentSaleId = crypto.randomUUID();
+    }
+
+    await runOperation(async () => {
+
+        saleAttempted = true;
+
+        renderCart();
+
+        let result;
+
+        try {
+
+            result = await apiRequest(
+                "register_sale",
+                {
+                    sale_id: currentSaleId,
+
+                    items: saleCart.map(item => ({
+                        product_id: item.product_id,
+                        quantity: item.quantity
+                    }))
+                }
+            );
+
+        } catch (error) {
+
+            throw new Error(
+                error.message +
+                ". Verifique el historial antes de " +
+                "iniciar otra venta. Puede confirmar " +
+                "nuevamente usando el mismo identificador."
+            );
+        }
+
+        clearCart();
+
+        await loadModules();
+        await loadSales();
+
+        message(
+            "app-message",
+            result.message
+        );
+    });
+});

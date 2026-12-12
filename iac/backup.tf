@@ -91,7 +91,8 @@ resource "aws_backup_selection" "safestock" {
   resources = [
     aws_dynamodb_table.inventory.arn,
     aws_dynamodb_table.suppliers.arn,
-    aws_dynamodb_table.replenishment.arn
+    aws_dynamodb_table.replenishment.arn,
+    aws_dynamodb_table.sales.arn
   ]
 
   depends_on = [

@@ -74,6 +74,7 @@
                 <a href="#product-form">Registrar producto</a>
                 <a href="#suppliers">Proveedores</a>
                 <a href="#replenishments">Reposiciones</a>
+                <a href="#sales">Ventas</a>
             </nav>
 
             <div class="sidebar-footer">
@@ -341,6 +342,97 @@
             </thead>
 
             <tbody id="orders-table"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+<section class="panel" id="sales">
+
+    <h2>Registrar venta</h2>
+
+    <div class="product-form">
+
+        <div>
+            <label>Producto</label>
+            <select id="sale-product"></select>
+        </div>
+
+        <div>
+            <label>Cantidad</label>
+            <input id="sale-quantity"
+                   type="number"
+                   min="1"
+                   step="1"
+                   value="1">
+        </div>
+
+        <div class="form-actions">
+
+            <button id="add-sale-item">
+                Añadir a la venta
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Cantidad</th>
+                    <th>Precio</th>
+                    <th>Subtotal</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+
+            <tbody id="sale-cart"></tbody>
+
+        </table>
+
+    </div>
+
+    <h2 id="sale-total">Total: S/ 0.00</h2>
+
+    <div class="form-actions">
+
+        <button id="confirm-sale">
+            Confirmar venta
+        </button>
+
+        <button id="clear-sale" class="secondary">
+            Cancelar venta
+        </button>
+
+    </div>
+
+</section>
+
+<section class="panel">
+
+    <h2>Historial de ventas</h2>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Identificador</th>
+                    <th>Productos</th>
+                    <th>Total</th>
+                    <th>Fecha</th>
+                </tr>
+            </thead>
+
+            <tbody id="sales-history"></tbody>
 
         </table>
 

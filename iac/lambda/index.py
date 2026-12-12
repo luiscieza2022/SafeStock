@@ -2,13 +2,23 @@ import json
 import os
 import uuid
 import boto3
+import hashlib
 
+from boto3.dynamodb.types import TypeSerializer
 from decimal import Decimal
 from datetime import datetime, timezone
 from botocore.exceptions import ClientError
 
 dynamodb = boto3.resource("dynamodb")
 table = dynamodb.Table(os.environ["INVENTORY_TABLE"])
+
+sales_table = dynamodb.Table(
+    os.environ["SALES_TABLE"]
+)
+
+transaction_client = boto3.client("dynamodb")
+
+serializer = TypeSerializer()
 
 suppliers_table = dynamodb.Table(
     os.environ["SUPPLIERS_TABLE"]
@@ -543,10 +553,405 @@ def list_replenishments(data):
         "orders": orders
     })
 
+def serialize_item(item):
+    return {
+        key: serializer.serialize(value)
+        for key, value in item.items()
+    }
+
+
+def register_sale(data):
+
+    business_id = data["business_id"]
+
+    sale_id = str(
+        uuid.UUID(str(data.get("sale_id", "")))
+    )
+
+    raw_items = data.get("items")
+
+    if not isinstance(raw_items, list):
+        return response(400, {
+            "error": "Lista de productos obligatoria"
+        })
+
+    if not 1 <= len(raw_items) <= 50:
+        return response(400, {
+            "error": "La venta debe contener entre 1 y 50 productos"
+        })
+
+    quantities = {}
+
+    for item in raw_items:
+
+        if not isinstance(item, dict):
+            raise ValueError("Producto invalido")
+
+        product_id = item.get("product_id")
+        quantity = item.get("quantity")
+
+        if not isinstance(product_id, str) or not product_id:
+            raise ValueError("Producto invalido")
+
+        if type(quantity) is not int or quantity <= 0:
+            raise ValueError("Cantidad invalida")
+
+        quantities[product_id] = (
+            quantities.get(product_id, 0) + quantity
+        )
+
+    normalized = [
+        {
+            "product_id": product_id,
+            "quantity": quantity
+        }
+        for product_id, quantity
+        in sorted(quantities.items())
+    ]
+
+    fingerprint = hashlib.sha256(
+        json.dumps(
+            normalized,
+            sort_keys=True
+        ).encode("utf-8")
+    ).hexdigest()
+
+    sale_key = {
+        "business_id": business_id,
+        "sale_id": sale_id
+    }
+
+    def existing_sale():
+
+        return sales_table.get_item(
+            Key=sale_key,
+            ConsistentRead=True
+        ).get("Item")
+
+    def duplicate_response(existing):
+
+        if existing["request_hash"] != fingerprint:
+            return response(409, {
+                "error": "El identificador pertenece a otra venta"
+            })
+
+        return response(200, {
+            "message": "Venta registrada anteriormente",
+            "duplicate": True,
+            "sale": existing
+        })
+
+    existing = existing_sale()
+
+    if existing:
+        return duplicate_response(existing)
+
+    timestamp = datetime.now(
+        timezone.utc
+    ).isoformat()
+
+    transaction = []
+    details = []
+    total = Decimal("0")
+
+    for item in normalized:
+
+        product_id = item["product_id"]
+        quantity = item["quantity"]
+
+        key = {
+            "business_id": business_id,
+            "product_id": product_id
+        }
+
+        product = table.get_item(
+            Key=key,
+            ConsistentRead=True
+        ).get("Item")
+
+        if not product:
+            return response(404, {
+                "error": "Producto no encontrado"
+            })
+
+        if product["stock"] < quantity:
+            return response(409, {
+                "error": (
+                    "Stock insuficiente: "
+                    + product["name"]
+                )
+            })
+
+        price = Decimal(str(product["price"]))
+        subtotal = price * quantity
+
+        total += subtotal
+
+        details.append({
+            "product_id": product_id,
+            "name": product["name"],
+            "quantity": quantity,
+            "price": price,
+            "subtotal": subtotal
+        })
+
+        transaction.append({
+            "Update": {
+                "TableName": table.name,
+
+                "Key": serialize_item(key),
+
+                "UpdateExpression": (
+                    "SET #stock = #stock - :qty, "
+                    "updated_at = :date"
+                ),
+
+                "ConditionExpression": (
+                    "attribute_exists(product_id) "
+                    "AND #stock >= :qty "
+                    "AND #price = :price"
+                ),
+
+                "ExpressionAttributeNames": {
+                    "#stock": "stock",
+                    "#price": "price"
+                },
+
+                "ExpressionAttributeValues":
+                    serialize_item({
+                        ":qty": quantity,
+                        ":price": price,
+                        ":date": timestamp
+                    })
+            }
+        })
+
+    sale = {
+        **sale_key,
+        "request_hash": fingerprint,
+        "items": details,
+        "total": total,
+        "created_at": timestamp,
+        "status": "COMPLETED"
+    }
+
+    transaction.append({
+        "Put": {
+            "TableName": sales_table.name,
+
+            "Item": serialize_item(sale),
+
+            "ConditionExpression": (
+                "attribute_not_exists(sale_id)"
+            )
+        }
+    })
+
+    try:
+
+        transaction_client.transact_write_items(
+            TransactItems=transaction
+        )
+
+    except ClientError as error:
+
+        existing = existing_sale()
+
+        if existing:
+            return duplicate_response(existing)
+
+        if error.response["Error"]["Code"] == (
+            "TransactionCanceledException"
+        ):
+            return response(409, {
+                "error": (
+                    "Venta cancelada. Verifique "
+                    "stock y precios actualizados."
+                )
+            })
+
+        raise
+
+    return response(201, {
+        "message": "Venta registrada correctamente",
+        "duplicate": False,
+        "sale": sale
+    })
+
+
+def list_sales(data):
+
+    sales = query_business(
+        sales_table,
+        data["business_id"]
+    )
+
+    sales.sort(
+        key=lambda sale: sale.get("created_at", ""),
+        reverse=True
+    )
+
+    return response(200, {
+        "total": len(sales),
+        "sales": sales
+    })
+
+def receive_replenishment(data):
+
+    business_id = data["business_id"]
+    order_id = data.get("order_id")
+
+    if not isinstance(order_id, str) or not order_id:
+        raise ValueError("Orden obligatoria")
+
+    order_key = {
+        "business_id": business_id,
+        "order_id": order_id
+    }
+
+    order = replenishment_table.get_item(
+        Key=order_key,
+        ConsistentRead=True
+    ).get("Item")
+
+    if not order:
+        return response(404, {
+            "error": "Orden no encontrada"
+        })
+
+    if order["status"] == "RECEIVED":
+        return response(200, {
+            "message": "La orden ya fue recibida"
+        })
+
+    if order["status"] not in [
+        "PENDING",
+        "SENT",
+        "DELIVERY_FAILED"
+    ]:
+        return response(409, {
+            "error": "Estado de orden invalido"
+        })
+
+    quantity = int(order["requested_quantity"])
+
+    if quantity <= 0:
+        return response(400, {
+            "error": "Cantidad invalida"
+        })
+
+    product_key = {
+        "business_id": business_id,
+        "product_id": order["product_id"]
+    }
+
+    timestamp = datetime.now(
+        timezone.utc
+    ).isoformat()
+
+    transaction = [
+        {
+            "Update": {
+                "TableName": table.name,
+
+                "Key": serialize_item(product_key),
+
+                "UpdateExpression": (
+                    "SET #stock = #stock + :qty, "
+                    "updated_at = :date"
+                ),
+
+                "ConditionExpression": (
+                    "attribute_exists(product_id) "
+                    "AND attribute_exists(#stock)"
+                ),
+
+                "ExpressionAttributeNames": {
+                    "#stock": "stock"
+                },
+
+                "ExpressionAttributeValues":
+                    serialize_item({
+                        ":qty": quantity,
+                        ":date": timestamp
+                    })
+            }
+        },
+        {
+            "Update": {
+                "TableName":
+                    replenishment_table.name,
+
+                "Key": serialize_item(order_key),
+
+                "UpdateExpression": (
+                    "SET #status = :received, "
+                    "received_at = :date"
+                ),
+
+                "ConditionExpression": (
+                    "#status = :previous"
+                ),
+
+                "ExpressionAttributeNames": {
+                    "#status": "status"
+                },
+
+                "ExpressionAttributeValues":
+                    serialize_item({
+                        ":previous": order["status"],
+                        ":received": "RECEIVED",
+                        ":date": timestamp
+                    })
+            }
+        }
+    ]
+
+    try:
+
+        transaction_client.transact_write_items(
+            TransactItems=transaction
+        )
+
+    except ClientError as error:
+
+        current = replenishment_table.get_item(
+            Key=order_key,
+            ConsistentRead=True
+        ).get("Item", {})
+
+        if current.get("status") == "RECEIVED":
+            return response(200, {
+                "message": "La orden ya fue recibida"
+            })
+
+        if error.response["Error"]["Code"] == (
+            "TransactionCanceledException"
+        ):
+            return response(409, {
+                "error": "No se pudo completar la recepcion"
+            })
+
+        raise
+
+    return response(200, {
+        "message": "Reposicion recibida correctamente",
+        "quantity": quantity
+    })
+
 
 def process_action(event, context):
     try:
         action = event.get("action")
+
+        if action == "register_sale":
+         return register_sale(event)
+
+        if action == "list_sales":
+            return list_sales(event)
+
+        if action == "receive_replenishment":
+            return receive_replenishment(event)
 
         if action == "create_supplier":
             return create_supplier(event)
