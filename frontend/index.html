@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <title>SafeStock | Gestión de inventario</title>
+
+    <link rel="stylesheet" href="styles.css">
+    <script src="app.js" defer></script>
+</head>
+
+<body>
+
+    <section id="login-screen" class="login-screen">
+
+        <div class="login-card">
+
+            <div class="brand">SafeStock</div>
+
+            <h1>Bienvenido</h1>
+
+            <p>Inicia sesión para gestionar tu inventario.</p>
+
+            <form id="login-form">
+
+                <label>Correo electrónico</label>
+
+                <input
+                    type="email"
+                    id="email"
+                    placeholder="correo@ejemplo.com"
+                    autocomplete="username"
+                    required
+                >
+
+                <label>Contraseña</label>
+
+                <input
+                    type="password"
+                    id="password"
+                    autocomplete="current-password"
+                    required
+                >
+
+                <button type="submit">
+                    Iniciar sesión
+                </button>
+
+                <p id="login-message" role="status"></p>
+
+            </form>
+
+            <small>
+                SafeStock — Sistema de inventario
+            </small>
+
+        </div>
+
+    </section>
+
+    <section id="app-screen" hidden>
+
+        <aside class="sidebar">
+
+            <div class="brand">SafeStock</div>
+
+            <p class="menu-title">MENÚ PRINCIPAL</p>
+
+            <nav>
+                <a href="#dashboard">Dashboard</a>
+                <a href="#products">Productos</a>
+                <a href="#product-form">Registrar producto</a>
+                <a href="#suppliers">Proveedores</a>
+                <a href="#replenishments">Reposiciones</a>
+                <a href="#sales">Ventas</a>
+            </nav>
+
+            <div class="sidebar-footer">
+
+                <p id="business-name"></p>
+
+                <button id="logout-button">
+                    Cerrar sesión
+                </button>
+
+            </div>
+
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+                <div>
+                    <h1>Panel de inventario</h1>
+                    <p>Administra los productos de tu negocio.</p>
+                </div>
+
+                <button id="refresh-button">
+                    Actualizar
+                </button>
+            </header>
+
+            <p id="app-message" role="status"></p>
+
+            <section id="dashboard" class="stats">
+
+                <article class="stat-card">
+                    <p>Total de productos</p>
+                    <h2 id="total-products">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Unidades disponibles</p>
+                    <h2 id="total-stock">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Productos con stock bajo</p>
+                    <h2 id="low-stock" class="warning">0</h2>
+                </article>
+
+                <article class="stat-card">
+                    <p>Valor del inventario</p>
+                    <h2 id="inventory-value">S/ 0.00</h2>
+                </article>
+
+            </section>
+
+            <section class="panel">
+
+                <h2 id="form-title">Registrar producto</h2>
+
+                <form id="product-form" class="product-form">
+
+                    <input type="hidden" id="edit-id">
+
+                    <div>
+                        <label>Nombre</label>
+                        <input id="name" required>
+                    </div>
+
+                    <div>
+                        <label>Categoría</label>
+                        <input id="category" required>
+                    </div>
+
+                    <div>
+                        <label>Precio (S/)</label>
+                        <input id="price" type="number"
+                               min="0" step="0.01" required>
+                    </div>
+
+                    <div>
+                        <label>Stock inicial</label>
+                        <input id="stock" type="number"
+                               min="0" step="1" required>
+                    </div>
+
+                    <div>
+                        <label>Stock mínimo</label>
+                        <input id="min-stock" type="number"
+                               min="0" step="1" required>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit">
+                            Guardar producto
+                        </button>
+
+                        <button type="button"
+                                id="cancel-edit"
+                                class="secondary">
+                            Cancelar
+                        </button>
+                    </div>
+
+                </form>
+
+            </section>
+
+            <section class="panel" id="products">
+
+                <div class="table-header">
+
+                    <h2>Productos registrados</h2>
+
+                    <input
+                        id="search"
+                        placeholder="Buscar producto..."
+                    >
+
+                </div>
+
+                <div class="table-wrapper">
+
+                    <table>
+
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>Precio</th>
+                                <th>Stock</th>
+                                <th>Mínimo</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="product-table"></tbody>
+
+                    </table>
+
+                </div>
+
+            </section>
+
+            <section class="panel" id="suppliers">
+
+    <h2>Gestión de proveedores</h2>
+
+    <form id="supplier-form" class="product-form">
+
+        <input type="hidden" id="supplier-edit-id">
+
+        <div>
+            <label>Nombre del proveedor</label>
+            <input id="supplier-name" required>
+        </div>
+
+        <div>
+            <label>Correo electrónico</label>
+            <input id="supplier-email" type="email" required>
+        </div>
+
+        <div>
+            <label>Teléfono</label>
+            <input id="supplier-phone" type="tel">
+        </div>
+
+        <div>
+            <label>Dirección</label>
+            <input id="supplier-address">
+        </div>
+
+        <div class="form-actions">
+            <button type="submit">
+                Guardar proveedor
+            </button>
+
+            <button type="button"
+                    id="cancel-supplier-edit"
+                    class="secondary">
+                Cancelar
+            </button>
+        </div>
+
+    </form>
+
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Proveedor</th>
+                    <th>Correo</th>
+                    <th>Teléfono</th>
+                    <th>Dirección</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody id="supplier-table"></tbody>
+        </table>
+    </div>
+
+</section>
+
+<section class="panel">
+
+    <h2>Asignar proveedor a producto</h2>
+
+    <form id="assign-supplier-form" class="product-form">
+
+        <div>
+            <label>Producto</label>
+            <select id="assign-product" required></select>
+        </div>
+
+        <div>
+            <label>Proveedor</label>
+            <select id="assign-supplier" required></select>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit">
+                Asignar proveedor
+            </button>
+        </div>
+
+    </form>
+
+</section>
+
+<section class="panel" id="replenishments">
+
+    <div class="table-header">
+        <h2>Órdenes de reposición</h2>
+        <button id="refresh-orders">
+            Actualizar órdenes
+        </button>
+    </div>
+
+    <div class="stats">
+
+        <article class="stat-card">
+            <p>Órdenes pendientes</p>
+            <h2 id="pending-orders">0</h2>
+        </article>
+
+        <article class="stat-card">
+            <p>Unidades solicitadas pendientes</p>
+            <h2 id="requested-units">0</h2>
+        </article>
+
+    </div>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Proveedor actual</th>
+                    <th>Stock al generar</th>
+                    <th>Mínimo</th>
+                    <th>Cantidad solicitada</th>
+                    <th>Fecha</th>
+                    <th>Estado</th>
+                </tr>
+            </thead>
+
+            <tbody id="orders-table"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+<section class="panel" id="sales">
+
+    <h2>Registrar venta</h2>
+
+    <div class="product-form">
+
+        <div>
+            <label>Producto</label>
+            <select id="sale-product"></select>
+        </div>
+
+        <div>
+            <label>Cantidad</label>
+            <input id="sale-quantity"
+                   type="number"
+                   min="1"
+                   step="1"
+                   value="1">
+        </div>
+
+        <div class="form-actions">
+
+            <button id="add-sale-item">
+                Añadir a la venta
+            </button>
+
+        </div>
+
+    </div>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Cantidad</th>
+                    <th>Precio</th>
+                    <th>Subtotal</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+
+            <tbody id="sale-cart"></tbody>
+
+        </table>
+
+    </div>
+
+    <h2 id="sale-total">Total: S/ 0.00</h2>
+
+    <div class="form-actions">
+
+        <button id="confirm-sale">
+            Confirmar venta
+        </button>
+
+        <button id="clear-sale" class="secondary">
+            Cancelar venta
+        </button>
+
+    </div>
+
+</section>
+
+<section class="panel">
+
+    <h2>Historial de ventas</h2>
+
+    <div class="table-wrapper">
+
+        <table>
+
+            <thead>
+                <tr>
+                    <th>Identificador</th>
+                    <th>Productos</th>
+                    <th>Total</th>
+                    <th>Fecha</th>
+                </tr>
+            </thead>
+
+            <tbody id="sales-history"></tbody>
+
+        </table>
+
+    </div>
+
+</section>
+
+        </main>
+
+    </section>
+
+</body>
+</html>

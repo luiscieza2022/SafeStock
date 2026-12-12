@@ -1,31 +1,106 @@
-name: Terraform CI
+name: SafeStock Infrastructure CI
 
 on:
   push:
-    branches: [ "main", "fix/checkov-remediations" ]
+    branches:
+      - main
+      - fix/checkov-remediations
+
   pull_request:
-    branches: [ "main" ]
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  terraform:
-    name: 'Terraform'
+
+  validate:
+    name: Terraform Python and JavaScript validation
+
     runs-on: ubuntu-latest
 
-    # Establece el directorio de trabajo por defecto para todos los pasos
     defaults:
       run:
-        working-directory: ./iac
+        shell: bash
 
     steps:
-    - name: Checkout
-      uses: actions/checkout@v3
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Setup Terraform
-      uses: hashicorp/setup-terraform@v2
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
 
-    - name: Terraform Init
-      run: terraform init
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
 
-    - name: Terraform Plan
-      run: terraform plan -no-color
-      working-directory: ./iac
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - name: Validate Python syntax
+        run: |
+          python -m py_compile iac/lambda/index.py
+          python -m py_compile iac/stock_processor/index.py
+          python -m py_compile iac/notifications/index.py
+          python -m py_compile tests/performance_test.py
+
+      - name: Validate JavaScript syntax
+        run: node --check frontend/app.js
+
+      - name: Terraform format
+        working-directory: iac
+        run: terraform fmt -check -recursive
+
+      - name: Terraform init
+        working-directory: iac
+        run: terraform init -backend=false -lockfile=readonly
+
+      - name: Terraform validate
+        working-directory: iac
+        run: terraform validate
+
+  security:
+    name: Checkov security analysis
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Checkov
+        run: python -m pip install checkov
+
+      - name: Checkov version
+        run: checkov --version
+
+      - name: Run Checkov
+        shell: bash
+        run: |
+          set -o pipefail
+
+          checkov \
+            -d iac \
+            --framework terraform \
+            --compact \
+            --quiet \
+            --output cli | tee checkov-report.txt
+
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: safestock-checkov-report
+          path: checkov-report.txt
+          if-no-files-found: warn
